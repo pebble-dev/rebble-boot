@@ -10,25 +10,6 @@ oauth = OAuth()
 
 auth_blueprint = Blueprint('auth', __name__)
 
-def prepare_state():
-    session['oauth_state'] = secrets.token_urlsafe()
-
-
-def get_state():
-    return session.get('oauth_state')
-
-
-def validate_state():
-    expected_state = session.get('oauth_state')
-    if expected_state is None:
-        logging.error("Missing oauth_state!")
-        abort(Response(f"Your <code>oauth_state</code> is missing from your session! Ensure cookies are enabled and <a href='{url_for('.auth_start')}'>try again</a>.", 400))
-    del session['oauth_state']
-    if request.args.get('state') != expected_state:
-        logging.error(f"Incorrect oauth_state! (expected {expected_state}, got {request.args.get('state')})")
-        abort(Response(f"Your <code>state</code> is wrong! <a href='{url_for('.auth_start')}'>Try again.</a>", 400))
-
-
 rebble = oauth.register(
     'rebble',
     client_id=config['AUTH_REBBLE']['consumer_key'],
@@ -42,15 +23,16 @@ rebble = oauth.register(
 
 @auth_blueprint.route('/')
 def auth_start():
-    prepare_state()
     return rebble.authorize_redirect(url_for('.auth_complete', _external=True))
 
 
 @auth_blueprint.route('/complete')
 def auth_complete():
-    validate_state()
     try:
-        resp = rebble.remote.authorize_access_token()
+        resp = remote.authorize_access_token()
+    except MismatchingStateError:
+        logging.error(f"Incorrect oauth_state!")
+        abort(Response(f"Your <code>state</code> is wrong! <a href='{url_for('.auth_start')}'>Try again.</a>", 400))
     except OAuthError as e:
         logging.error(f"OAuth failed: {e}")
         return f"OAuth failed. <a href='{url_for('.auth_start')}'>Try again.</a>", 400
