@@ -1,6 +1,6 @@
 import requests
 from flask import Blueprint, jsonify, request, url_for, render_template
-import beeline
+from rws_common import otel
 
 from .auth import rebble
 from .settings import config
@@ -10,7 +10,7 @@ CLOUDPEBBLE_WS_PROXY = f"wss://ws-proxy.cloudpebble.{config['DOMAIN_ROOT']}/devi
 
 stage2 = Blueprint('stage2', __name__)
 
-@beeline.traced(name='generate_boot')
+@otel.traced(name='generate_boot')
 def generate_boot(platform):
     app_version = request.args.get('app_version')
     access_token = request.args['access_token']
@@ -158,11 +158,11 @@ def generate_boot(platform):
 
     user = rebble.get(f"me?flag_authed=true")
     user_ok = user.status == 200
-    beeline.add_context_field("user.ok", user_ok)
+    otel.add_field("user.ok", user_ok)
     if user_ok:
-        beeline.add_context_field("user", user.data.get('uid'))
-        beeline.add_context_field("user.has_timeline", user.data.get('has_timeline', False))
-        beeline.add_context_field("user.is_subscribed", user.data.get('is_subscribed', False))
+        otel.add_field("user", user.data.get('uid'))
+        otel.add_field("user.has_timeline", user.data.get('has_timeline', False))
+        otel.add_field("user.is_subscribed", user.data.get('is_subscribed', False))
 
         if user.data.get('has_timeline', False):
             boot['config']['timeline'] = {

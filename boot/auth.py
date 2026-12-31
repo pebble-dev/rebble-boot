@@ -1,7 +1,7 @@
 import secrets
 
 from flask import abort, request, session, url_for, Blueprint, redirect, Response
-from flask_oauthlib.client import OAuth, OAuthException
+from authlib.integrations.flask_client import OAuth, OAuthError
 
 from .settings import config
 import logging
@@ -29,30 +29,29 @@ def validate_state():
         abort(Response(f"Your <code>state</code> is wrong! <a href='{url_for('.auth_start')}'>Try again.</a>", 400))
 
 
-rebble = oauth.remote_app(
+rebble = oauth.register(
     'rebble',
-    base_url=f'{config["REBBLE_AUTH_INT_URL"]}/api/v1/',
-    request_token_url=None,
-    access_token_method='POST',
+    client_id=config['AUTH_REBBLE']['consumer_key'],
+    client_secret=config['AUTH_REBBLE']['consumer_secret'],
+    api_base_url=f'{config["REBBLE_AUTH_INT_URL"]}/api/v1/',
     access_token_url=f'{config["REBBLE_AUTH_INT_URL"]}/oauth/token',
     authorize_url=f'{config["REBBLE_AUTH_URL"]}/oauth/authorise',
-    request_token_params={'scope': 'pebble_token pebble profile', 'state': get_state},
-    app_key='AUTH_REBBLE',
+    client_kwargs={'scope': 'pebble_token pebble profile', 'token_endpoint_auth_method': 'client_secret_post'},
 )
 
 
 @auth_blueprint.route('/')
 def auth_start():
     prepare_state()
-    return rebble.authorize(url_for('.auth_complete', _external=True))
+    return rebble.authorize_redirect(url_for('.auth_complete', _external=True))
 
 
 @auth_blueprint.route('/complete')
 def auth_complete():
     validate_state()
     try:
-        resp = rebble.authorized_response()
-    except OAuthException as e:
+        resp = rebble.remote.authorize_access_token()
+    except OAuthError as e:
         logging.error(f"OAuth failed: {e}")
         return f"OAuth failed. <a href='{url_for('.auth_start')}'>Try again.</a>", 400
     if resp is None or resp.get('access_token') is None:
@@ -66,10 +65,7 @@ def auth_complete():
     return redirect('/')
 
 
-@rebble.tokengetter
-def get_token():
-    return request.args.get('access_token') or session.get('access_token'),
-
 
 def init_app(app, prefix='/auth'):
     app.register_blueprint(auth_blueprint, url_prefix=prefix)
+    oauth.init_app(app)
