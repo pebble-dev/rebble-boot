@@ -1,6 +1,5 @@
-import secrets
-
 from flask import abort, request, session, url_for, Blueprint, redirect, Response
+from authlib.integrations.base_client.errors import MismatchingStateError
 from authlib.integrations.flask_client import OAuth, OAuthError
 
 from .settings import config
@@ -10,6 +9,11 @@ oauth = OAuth()
 
 auth_blueprint = Blueprint('auth', __name__)
 
+def fetch_token():
+    token = request.args.get('access_token') or session.get('access_token') or ''
+    return {'access_token': token, 'token_type': 'bearer'}
+
+
 rebble = oauth.register(
     'rebble',
     client_id=config['AUTH_REBBLE']['consumer_key'],
@@ -17,6 +21,7 @@ rebble = oauth.register(
     api_base_url=f'{config["REBBLE_AUTH_INT_URL"]}/api/v1/',
     access_token_url=f'{config["REBBLE_AUTH_INT_URL"]}/oauth/token',
     authorize_url=f'{config["REBBLE_AUTH_URL"]}/oauth/authorise',
+    fetch_token=fetch_token,
     client_kwargs={'scope': 'pebble_token pebble profile', 'token_endpoint_auth_method': 'client_secret_post'},
 )
 
@@ -29,7 +34,7 @@ def auth_start():
 @auth_blueprint.route('/complete')
 def auth_complete():
     try:
-        resp = remote.authorize_access_token()
+        resp = rebble.authorize_access_token()
     except MismatchingStateError:
         logging.error(f"Incorrect oauth_state!")
         abort(Response(f"Your <code>state</code> is wrong! <a href='{url_for('.auth_start')}'>Try again.</a>", 400))
