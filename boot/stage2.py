@@ -157,34 +157,35 @@ def generate_boot(platform):
     }
 
     user = rebble.get(f"me?flag_authed=true")
-    user_ok = user.status == 200
+    user_ok = user.status_code == 200
     otel.add_field("user.ok", user_ok)
     if user_ok:
-        otel.add_field("user", user.data.get('uid'))
-        otel.add_field("user.has_timeline", user.data.get('has_timeline', False))
-        otel.add_field("user.is_subscribed", user.data.get('is_subscribed', False))
+        user_data = user.json()
+        otel.add_field("user", user_data.get('uid'))
+        otel.add_field("user.has_timeline", user_data.get('has_timeline', False))
+        otel.add_field("user.is_subscribed", user_data.get('is_subscribed', False))
 
-        if user.data.get('has_timeline', False):
+        if user_data.get('has_timeline', False):
             boot['config']['timeline'] = {
                 "pin_ttl_seconds": 259200,
                 "sandbox_user_token": f"{config['REBBLE_TIMELINE_URL']}/v1/tokens/sandbox/$$uuid$$",
                 "subscribe_to_topic": f"{config['REBBLE_TIMELINE_URL']}/v1/user/subscriptions/$$topic_id$$",
                 "subscriptions_list": f"{config['REBBLE_TIMELINE_URL']}/v1/user/subscriptions",
                 "sync_endpoint":      f"{config['REBBLE_TIMELINE_URL']}/v1/sync",
-                "sync_policy_minutes": user.data.get('timeline_ttl', 3 * 60)
+                "sync_policy_minutes": user_data.get('timeline_ttl', 3 * 60)
             }
         
         # A user can override with something like 'rebble.noident=True' or
         # something, if they would like.
-        boot['config']['treasure_data']['write_key'] = f"rebble.user={user.data.get('uid')},rebble.subscribed={user.data.get('is_subscribed', False)}"
+        boot['config']['treasure_data']['write_key'] = f"rebble.user={user_data.get('uid')},rebble.subscribed={user_data.get('is_subscribed', False)}"
 
-        if user.data.get('is_subscribed', False):
+        if user_data.get('is_subscribed', False):
             boot['config']['weather'] = {
                 'url': f"{config['WEATHER_URL']}/api/v1/geocode/$$latitude$$/$$longitude$$/?access_token={access_token}&language=$$language$$&units=$$units$$"
             }
             asr_token_req = rebble.get(f"dictation-token",)
-            if asr_token_req.status == 200:
-                asr_token = asr_token_req.data['token']
+            if asr_token_req.status_code == 200:
+                asr_token = asr_token_req.json()['token']
                 boot['config']['voice']['languages'] = [{
                     'endpoint': f"{asr_token}-{code.replace('_', '-').lower()}.{config['ASR_ROOT']}",
                     'four_char_locale': code,
@@ -239,7 +240,7 @@ def generate_boot(platform):
                     'six_char_locale': 'ato-ATO'
                 })
 
-        overrides = user.data.get('boot_overrides', None)
+        overrides = user_data.get('boot_overrides', None)
         if overrides and type(overrides) == dict:
             allowed_overrides = {
                 "config": {
@@ -313,7 +314,7 @@ def boot_base():
 def auth():
     me = rebble.get(f"me/pebble/auth")
     link = f"pebble://login#access_token={request.args['access_token']}&refresh_token=null&expires_in=null&signed_eula=2015-05-01&signed_privacy_policy=2015-11-18"
-    return render_template('complete-auth.html', link=link, name=me.data['name'])
+    return render_template('complete-auth.html', link=link, name=me.json()['name'])
 
 
 def init_app(app, prefix='/api/stage2'):

@@ -50,10 +50,10 @@ def index():
         return redirect(url_for('auth.auth_start'))
     pebble_request = rebble.get('me/pebble/auth')
 
-    platform = request.user_agent.platform
+    user_agent = request.user_agent.string.lower()
 
-    is_ios = platform in ('iphone', 'ipad')
-    is_android = (platform == 'android' or 'BB10' in request.user_agent.string)  # BB10 runs Pebble Android.
+    is_ios = any(s in user_agent for s in ('iphone', 'ipad', 'ios'))
+    is_android = 'android' in user_agent or 'bb10' in user_agent  # BB10 runs Pebble Android.
     os_path = ''
     if is_ios:
         os = 'ios'
@@ -75,7 +75,7 @@ def index():
     link = f"pebble://custom-boot-config-url/{new_path}"
 
     return render_template('get-started.html', os=os, os_display=os_display[os], base=f"boot.{config['DOMAIN_ROOT']}",
-                           link=link, name=pebble_request.data['name'])
+                           link=link, name=pebble_request.json()['name'])
 
 @app.route('/static/<path:path>')
 def send_static(path):
@@ -84,7 +84,7 @@ def send_static(path):
 @app.route('/logout')
 def logout():
     session['access_token'] = None
-    return send_from_directory('templates', 'logged-out.png', mimetype='image/png', cache_timeout=0, add_etags=False)
+    return send_from_directory('templates', 'logged-out.png', mimetype='image/png', max_age=0, etag=False)
 
 @app.route('/heartbeat')
 @app.route('/boot/heartbeat')
